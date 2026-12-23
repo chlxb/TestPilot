@@ -7,8 +7,9 @@ dependencies = [
   "pytest-playwright>=0.6,<1",
   "playwright>=1.50,<2",
   "pytest-html>=4,<5",
+  "python-dotenv>=1.1,<2",
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["projects", "checks"]
+testpaths = ["checks"]
 addopts = "-ra"

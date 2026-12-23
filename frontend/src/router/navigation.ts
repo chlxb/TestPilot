@@ -1,4 +1,4 @@
-import { Compass, DataAnalysis, Document, Files, Finished, Grid, List, Refresh, Setting } from '@element-plus/icons-vue'
+import { Compass, DataAnalysis, Document, Files, Finished, FolderOpened, Grid, List, Refresh, Setting } from '@element-plus/icons-vue'
 import type { Component } from 'vue'
 
 export interface Page {
@@ -12,6 +12,7 @@ export interface Page {
 
 export const pages: Page[] = [
   { name: 'dashboard', path: '/dashboard', title: '工作台', icon: Grid, description: '' },
+  { name: 'projects', path: '/projects', title: '项目管理', icon: FolderOpened, description: '创建和维护测试项目。' },
   { name: 'requirements', path: '/assets/requirements', title: '需求管理', icon: Document, group: '测试资产',
     description: '整理需求文档，明确验收范围。' },
   { name: 'cases', path: '/assets/cases', title: '用例管理', icon: Files, group: '测试资产',
@@ -28,4 +29,4 @@ export const pages: Page[] = [
 ]
 
 export const shortcuts = pages.filter(page => page.group === '测试执行')
-export const resources = pages.filter(page => page.group === '测试资产' || ['tasks', 'reports'].includes(page.name))
+export const resources = pages.filter(page => page.group === '测试资产' || ['projects', 'tasks', 'reports'].includes(page.name))

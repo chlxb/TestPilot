@@ -6,4 +6,5 @@ __pycache__/
 reports/
 test-results/
 .env*
+!.env.example
 *.pyc

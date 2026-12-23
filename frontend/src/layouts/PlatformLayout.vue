@@ -1,13 +1,17 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Expand, Fold } from '@element-plus/icons-vue'
 import { useRoute } from 'vue-router'
 import { pages } from '../router/navigation'
 import { useLayout } from '../stores/layout'
+import { useProject } from '../stores/project'
+import { projectApi } from '../composables/useProjectApi'
 import Navigation from './Navigation.vue'
 import BackendStatus from '../components/BackendStatus.vue'
 
 const layout = useLayout()
+const projects = useProject()
+onMounted(() => projects.restore(projectApi))
 const route = useRoute()
 const current = computed(() => pages.find(page => page.name === route.name))
 const drawer = ref<HTMLDialogElement>()
@@ -42,6 +46,15 @@ watch(() => route.path, () => drawer.value?.close())
       <div class="location">
         <span v-if="current?.group">{{ current.group }}　/　</span>{{ current?.title ?? '页面未找到' }}
       </div>
+      <div class="project-selector">
+        <label for="current-project">当前项目</label>
+        <select id="current-project" :value="projects.current?.id ?? ''" @change="projects.select(($event.target as HTMLSelectElement).value || null)">
+          <option value="">{{ projects.loading ? '正在加载项目' : '未选择项目' }}</option>
+          <option v-for="project in projects.readyProjects" :key="project.id" :value="project.id">{{ project.name }}（{{ project.code }}）</option>
+        </select>
+        <RouterLink v-if="!projects.readyProjects.length && !projects.error && !projects.loading" to="/projects">创建项目</RouterLink>
+        <button v-if="projects.error" class="retry-projects" @click="projects.load(projectApi)">重查项目</button>
+      </div>
       <BackendStatus />
     </header>
     <main><RouterView /></main>
@@ -68,6 +81,10 @@ header button { display: grid; place-items: center; min-width: 32px; height: 34p
 header button:hover { background: #eff4ff; border-radius: 6px; }
 .location { font-weight: 600; }
 .location span { color: #697b94; font-weight: 400; }
+.project-selector { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-left: auto; color: #536581; }
+.project-selector select { border: 1px solid #dce3ef; border-radius: 7px; padding: 7px 9px; max-width: 220px; color: #405678; font: inherit; background: #fff; }
+.project-selector a, .project-selector .retry-projects { color: #2456d7; font-size: 13px; white-space: nowrap; }
+@media(max-width: 767px) { .project-selector { margin-left: 0; flex-wrap: wrap; } .project-selector select { max-width: 175px; } }
 main { max-width: 1350px; margin: auto; padding: clamp(20px,3vw,48px); }
 h1 { margin: 0; font-size: 30px; }
 .empty { background: white; padding: 90px 16px; text-align: center; border-radius: 16px; }

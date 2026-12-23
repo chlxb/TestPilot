@@ -25,11 +25,12 @@ def eligible(url, start):
 def test_explore(entry, context):
     out = Path(os.environ["TP_REPORT"])
     project = os.environ["TP_PROJECT"]
+    project_dir = Path(os.environ["TP_PROJECT_DIR"])
     adapter = None
     probe = None
-    if Path("projects", project, "exploration.py").is_file():
+    if (project_dir / "exploration.py").is_file():
         probe = import_module(f"projects.{project}.exploration")
-    if Path("projects", project, "network.py").is_file():
+    if (project_dir / "network.py").is_file():
         adapter = import_module(f"projects.{project}.network")
     limit = int(os.environ["TP_LIMIT"])
     queue = deque([entry])

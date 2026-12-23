@@ -1,5 +1,4 @@
 import os
-import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
@@ -51,30 +50,43 @@ def test_parent_error(tmp_path):
 
 @pytest.fixture
 def run_cli(tmp_path, monkeypatch):
-    (tmp_path / "projects/demo").mkdir(parents=True)
+    from testpilot.config import load_config
+    from testpilot.workspace import Workspace
+
+    engine = tmp_path / "engine"
+    engine.mkdir()
+    for key in list(os.environ):
+        if key.startswith("TP_"):
+            monkeypatch.delenv(key)
+    monkeypatch.setattr(cli, "ROOT", engine)
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(cli, "ROOT", tmp_path)
-    monkeypatch.setattr(os, "environ", os.environ.copy())
-    os.environ.pop("TP_URL", None)
+    workspace = Workspace.from_config(load_config({"reports": "../报告 目录"}, engine_root=engine))
+    workspace.init()
+    (workspace.projects / "demo/tests").mkdir(parents=True)
+    (workspace.projects / "demo/site").mkdir()
 
     def run(*args):
-        monkeypatch.setattr(sys, "argv", ["testpilot", *args])
-        return cli.main()
+        return cli.main([*args, "--reports-dir", "../报告 目录"])
 
-    return run
+    return run, workspace, engine
 
 
 @pytest.mark.parametrize("args", [
     ["acceptance", "demo", "--name", "search"],
     ["explore", "demo", "-k", "search"],
     ["regression", "demo", "--name", "../bad"],
+    ["regression", "demo", "--url", "http://not-allowed"],
+    ["regression", "unknown", "--url", "not-a-url"],
+    ["regression", "missing", "--url", "http://example.test"],
 ])
 def test_rejected_before_run(run_cli, args, monkeypatch):
+    run, workspace, _ = run_cli
     monkeypatch.setattr(pytest, "main", lambda flags: pytest.fail("不应启动测试"))
     with pytest.raises(SystemExit) as error:
-        run_cli(*args)
+        run(*args)
     assert error.value.code == 2
-    assert not Path("reports").exists()
+    assert not list(workspace.reports.iterdir())
+    assert not list(workspace.runs.iterdir())
 
 
 @pytest.mark.parametrize("mode,args,topic", [
@@ -85,19 +97,25 @@ def test_rejected_before_run(run_cli, args, monkeypatch):
     ("regression", ["-k", "a or b"], "selected"),
 ])
 def test_cli_reports(run_cli, monkeypatch, capsys, mode, args, topic):
+    run, workspace, engine = run_cli
     def check_flags(flags):
         out = Path(os.environ["TP_REPORT"])
-        assert out.is_dir() and out.parent == Path.cwd() / "reports/demo" / mode
+        assert out.is_dir() and out.parent == workspace.reports / "demo" / mode
         assert out.name.endswith("_" + topic)
         assert capsys.readouterr().out.strip() == f"报告目录 {out}"
         for option, filename in [("--html", "report.html"), ("--junitxml", "results.xml"),
                                  ("--output", "evidence")]:
             assert Path(flags[flags.index(option) + 1]) == out / filename
-        assert Path(flags[0]) == Path("checks/explore.py" if mode == "explore" else "projects/demo/tests")
+        assert Path(flags[0]) == (engine / "checks/explore.py" if mode == "explore" else workspace.projects / "demo/tests")
+        assert Path(flags[flags.index("-c") + 1]) == engine / "pyproject.toml"
+        basetemp = Path(flags[flags.index("--basetemp") + 1])
+        assert basetemp.parent.parent == workspace.runs / "demo" / mode
+        assert f"cache_dir={basetemp.parent / 'cache'}" in flags
         assert ("-k" in flags) == ("-k" in args)
         if "-k" in args:
             assert flags[flags.index("-k") + 1] == args[args.index("-k") + 1]
         return 5
 
     monkeypatch.setattr(pytest, "main", check_flags)
-    assert run_cli(mode, "demo", *args) == 5
+    assert run(mode, "demo", *args) == 5
+    assert "TP_REPORT" not in os.environ
