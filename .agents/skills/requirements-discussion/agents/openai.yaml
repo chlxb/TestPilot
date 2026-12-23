@@ -1,4 +1,0 @@
-interface:
-  display_name: "需求讨论"
-  short_description: "结合现有规格和代码澄清业务需求、比较方案并整理可验收的讨论结论"
-  default_prompt: "使用 $requirements-discussion 和我讨论一个需求，先查现状，再逐步澄清范围和验收条件。"

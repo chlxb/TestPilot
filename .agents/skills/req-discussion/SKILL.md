@@ -1,9 +1,9 @@
 ---
-name: requirements-discussion
+name: req-discussion
 description: 在提出软件变更前或调整已有需求时，结合 OpenSpec Explore 和 Superpowers Brainstorming 的方法，与用户澄清目标、比较方案并整理验收场景。适合“先聊聊需求”“帮我梳理业务规则”“继续上次的需求讨论”。单纯查状态、生成正式提案、编写测试用例或直接实施时不主动触发。
 ---
 
-# requirements-discussions
+# 需求讨论
 
 用用户的语言交流。默认只读，结论留在对话里。按需求复杂度调整讨论长度，信息充分时直接总结。用户只问一个具体问题时先回答它。
 

@@ -10,10 +10,11 @@
 
 ## 本机联调
 
-准备 Node.js 22.13+、npm、uv 和 Python 3.12。在根目录打开两个 PowerShell 终端。
+准备 Node.js 22.13+、npm、uv 和 Python 3.12。在根目录打开两个 PowerShell 终端。首次使用项目管理或更新引擎依赖后，先同步引擎的独立环境。健康检查只验证后端服务，创建项目时才会调用引擎。
 
 ```powershell
 # 终端一
+uv sync --project proj --locked --cache-dir proj/.uv-cache
 Set-Location backend
 uv sync --locked
 $env:APP_ENV = 'development'
