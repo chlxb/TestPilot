@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     database_path: Path
     log_dir: Path
     engine_root: Path
+    material_count: int = Field(20, ge=1, le=100)
+    material_bytes: int = Field(20 * 1024**2, ge=1, le=20 * 1024**2)
+    material_total: int = Field(80 * 1024**2, ge=1, le=500 * 1024**2)
+    task_timeout_seconds: int = Field(default=1800, gt=0)
 
     @field_validator("workspace_root", "database_path", "log_dir", "engine_root", mode="before")
     @classmethod

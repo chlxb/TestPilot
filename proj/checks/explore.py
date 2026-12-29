@@ -15,6 +15,21 @@ def origin(url):
     return parts.scheme, parts.netloc
 
 
+def display_path(url):
+    parts = urlsplit(url)
+    # Keep SPA routes, excluding query parameters and ordinary anchors.
+    fragment = parts.fragment.split("?", 1)[0].split("#", 1)[0]
+    return parts.path + ("#" + fragment if fragment.startswith("/") else "")
+
+
+def console_error(message, errors):
+    if message.type != "error":
+        return
+    source = urlsplit(message.location.get("url", "")).path
+    prefix = f"{source} " if source and "Failed to load resource" in message.text else ""
+    errors.append((prefix + message.text)[:300])
+
+
 def eligible(url, start):
     parts = urlsplit(url)
     return (origin(url) == origin(start) and not parts.query
@@ -39,12 +54,12 @@ def test_explore(entry, context):
     while queue and len(records) < limit:
         url = queue.popleft()
         errors = []
-        row = {"path": urlsplit(url).path, "issues": errors}
+        row = {"path": display_path(url), "issues": errors}
         records.append(row)
         page = context.new_page()
         page.set_default_timeout(10000)
         page.on("pageerror", lambda e: errors.append(str(e)[:300]))
-        page.on("console", lambda msg: errors.append(msg.text[:300]) if msg.type == "error" else None)
+        page.on("console", lambda msg: console_error(msg, errors))
         responses = []
         page.on("response", responses.append)
         page.on("requestfailed", lambda r: errors.append(f"{r.failure} {urlsplit(r.url).path}"))
@@ -63,6 +78,7 @@ def test_explore(entry, context):
             if origin(page.url) != origin(entry):
                 errors.append("页面已跳出探索范围")
                 continue
+            row["path"] = display_path(page.url)
             row["title"] = page.title()
             row["snapshot"] = page.locator("body").aria_snapshot()[:8000]
             row["image"] = f"page-{len(records)}.png"
@@ -100,4 +116,7 @@ def test_explore(entry, context):
             (out / "explore.json").write_text(json.dumps(
                 {"pages": records, "pending": len(queue)}, ensure_ascii=False, indent=2
             ), encoding="utf-8")
+    (out / "explore.json").write_text(json.dumps(
+        {"pages": records, "pending": len(queue), "collection_complete": True}, ensure_ascii=False, indent=2
+    ), encoding="utf-8")
     assert not any(r["issues"] for r in records), "发现待核实异常，详见 explore.json"

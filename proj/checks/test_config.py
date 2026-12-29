@@ -47,3 +47,17 @@ class ConfigTests(unittest.TestCase):
             with self.assertRaisesRegex(ConfigError, ".env 第 1 行") as error:
                 load_config({}, engine_root=root, environ={})
             self.assertNotIn("secret", str(error.exception))
+
+    def test_configuration_id(self):
+        from uuid import uuid4
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            a, b, c = (str(uuid4()) for _ in range(3))
+            self.assertIsNone(load_config({}, engine_root=root, environ={}).configuration_id)
+            (root / ".env").write_text(f"TP_CONFIGURATION_ID={a}", encoding="utf-8")
+            env = {"TP_CONFIGURATION_ID": b}
+            self.assertEqual(load_config({}, engine_root=root, environ={}).configuration_id, a)
+            self.assertEqual(load_config({}, engine_root=root, environ=env).configuration_id, b)
+            self.assertEqual(load_config({"configuration_id": c.upper()}, engine_root=root, environ=env).configuration_id, c)
+            with self.assertRaisesRegex(ConfigError, "TP_CONFIGURATION_ID"):
+                load_config({"configuration_id": "../secret"}, engine_root=root, environ=env)

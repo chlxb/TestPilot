@@ -18,7 +18,7 @@ import { shortcuts, resources } from '../router/navigation'
       <span class="tile"><el-icon><component :is="page.icon" /></el-icon></span>
       <strong>{{ page.title }}</strong>
       <p>{{ page.description }}</p>
-      <div class="foot">暂未开放 <el-icon><Right /></el-icon></div>
+      <div class="foot">{{ page.name === 'explore' ? '开始探索' : '暂未开放' }} <el-icon><Right /></el-icon></div>
     </RouterLink>
   </div>
   <h2>常用入口</h2>

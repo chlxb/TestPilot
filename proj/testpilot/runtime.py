@@ -34,6 +34,10 @@ def run_environment(config: Config, workspace: Workspace, project: str, report: 
         os.environ.update(TP_PROJECT=project, TP_PROJECT_DIR=str(project_path), TP_REPORT=str(report),
                           TP_LIMIT=str(limit), TP_URL=config.url, TP_CHANNEL=config.channel,
                           TP_AUTH="1" if config.auth else "0")
+        if config.configuration_id:
+            os.environ["TP_CONFIGURATION_ID"] = config.configuration_id
+        else:
+            os.environ.pop("TP_CONFIGURATION_ID", None)
         yield
     finally:
         os.environ.clear()

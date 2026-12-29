@@ -12,6 +12,10 @@ import BackendStatus from '../components/BackendStatus.vue'
 const layout = useLayout()
 const projects = useProject()
 onMounted(() => projects.restore(projectApi))
+function chooseProject(event:Event) {
+  const field=event.target as HTMLSelectElement
+  if(projects.select(field.value || null)===false)field.value=projects.current?.id ?? ''
+}
 const route = useRoute()
 const current = computed(() => pages.find(page => page.name === route.name))
 const drawer = ref<HTMLDialogElement>()
@@ -48,7 +52,7 @@ watch(() => route.path, () => drawer.value?.close())
       </div>
       <div class="project-selector">
         <label for="current-project">当前项目</label>
-        <select id="current-project" :value="projects.current?.id ?? ''" @change="projects.select(($event.target as HTMLSelectElement).value || null)">
+        <select id="current-project" :value="projects.current?.id ?? ''" @change="chooseProject">
           <option value="">{{ projects.loading ? '正在加载项目' : '未选择项目' }}</option>
           <option v-for="project in projects.readyProjects" :key="project.id" :value="project.id">{{ project.name }}（{{ project.code }}）</option>
         </select>

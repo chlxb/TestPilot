@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 from collections.abc import Mapping
 from io import StringIO
+from uuid import UUID
 
 from dotenv.parser import parse_stream
 
@@ -49,6 +50,13 @@ def read_env(path: Path) -> dict[str, str]:
     return values
 
 
+def configuration_uuid(value: str) -> str:
+    try:
+        return str(UUID(value))
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise ConfigError("TP_CONFIGURATION_ID", "配置 ID 必须为有效 UUID") from exc
+
+
 @dataclass(frozen=True)
 class Config:
     engine_root: Path
@@ -57,6 +65,7 @@ class Config:
     channel: str
     auth: bool
     environment: Mapping[str, str] = field(repr=False)
+    configuration_id: str | None = None
 
 
 def load_config(
@@ -86,5 +95,8 @@ def load_config(
     auth = get("auth", "TP_AUTH", "0")
     if auth not in (True, False, "0", "1"):
         raise ConfigError("TP_AUTH", "应为 0 或 1")
+    configuration_id = get("configuration_id", "TP_CONFIGURATION_ID")
+    if configuration_id is not None:
+        configuration_id = configuration_uuid(configuration_id)
     return Config(engine_root, paths, get("url", "TP_URL", ""), channel,
-                  auth in (True, "1"), environment)
+                  auth in (True, "1"), environment, configuration_id)

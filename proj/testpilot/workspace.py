@@ -6,9 +6,10 @@ import os
 from pathlib import Path
 import re
 import tempfile
+import stat
 from uuid import UUID
 
-from .config import Config, ConfigError, PATH_OPTIONS
+from .config import Config, ConfigError, PATH_OPTIONS, configuration_uuid
 
 
 class ProjectInitError(ConfigError):
@@ -24,6 +25,47 @@ def validate_project_name(name: str) -> None:
 
 def is_link(path: Path) -> bool:
     return path.is_symlink() or path.is_junction()
+
+
+def configuration_state(local: Path, project: str, configuration_id: str) -> tuple[Path, str]:
+    validate_project_name(project)
+    configuration_id = configuration_uuid(configuration_id)
+    state = local / project / configuration_id / "state.json"
+    try:
+        if any(is_link(path) for path in (state.parent.parent, state.parent, state)):
+            raise ConfigError("auth_state", "登录态路径不允许使用链接")
+        if not state.resolve().is_relative_to(local.resolve()):
+            raise ConfigError("auth_state", "登录态路径超出有效认证目录")
+        if not stat.S_ISREG(state.stat().st_mode):
+            return state, "invalid"
+        data = json.loads(state.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return state, "missing"
+    except (OSError, UnicodeError, json.JSONDecodeError, RecursionError):
+        return state, "invalid"
+    except RuntimeError as exc:
+        raise ConfigError("auth_state", "无法解析登录态路径") from exc
+
+    if not isinstance(data, dict):
+        return state, "invalid"
+    cookies, origins = data.get("cookies"), data.get("origins")
+    if not isinstance(cookies, list) or not isinstance(origins, list):
+        return state, "invalid"
+    for cookie in cookies:
+        if not isinstance(cookie, dict) or not all(
+            isinstance(cookie.get(key), str) for key in ("name", "value", "domain", "path")
+        ):
+            return state, "invalid"
+    for origin in origins:
+        if not isinstance(origin, dict) or not isinstance(origin.get("origin"), str):
+            return state, "invalid"
+        storage = origin.get("localStorage")
+        if not isinstance(storage, list) or any(
+            not isinstance(item, dict) or not all(isinstance(item.get(key), str) for key in ("name", "value"))
+            for item in storage
+        ):
+            return state, "invalid"
+    return state, "available"
 
 
 @dataclass(frozen=True)
@@ -65,6 +107,10 @@ class Workspace:
                     raise ConfigError(key, f"路径不是目录：{path}")
             except OSError as exc:
                 raise ConfigError(key, f"无法访问目录：{path}") from exc
+
+    def auth_status(self, project: str, configuration_id: str) -> tuple[Path, str]:
+        self._validate_locations()
+        return configuration_state(self.local, project, configuration_id)
 
     def check(self):
         self._validate_locations()
@@ -148,10 +194,28 @@ class Workspace:
             raise ProjectInitError("project", f"无法初始化项目目录：{name}", "project_init_failed") from exc
         return path
 
-    def create_run_dir(self, project: str, mode: str) -> Path:
+    def verify_project(self, name: str, project_id: str) -> None:
+        path = self.project(name)
+        marker = path / ".testpilot-project.json"
+        try:
+            if is_link(path) or is_link(marker) or not path.resolve().is_relative_to(self.projects):
+                raise ValueError
+            if json.loads(marker.read_text(encoding="utf-8")) != {"project_id": project_id, "project": name}:
+                raise ValueError
+        except (OSError, ValueError) as exc:
+            raise ConfigError("project", "项目归属标记不存在或不匹配") from exc
+
+    def create_run_dir(self, project: str, mode: str, execution_id: str | None = None) -> Path:
         parent = self.runs / project / mode
         try:
+            if execution_id is not None and (any(is_link(item) for item in (parent.parent, parent))
+                                             or not parent.resolve().is_relative_to(self.runs)):
+                raise ConfigError("TP_RUNS_DIR", "运行路径不属于有效目录")
             parent.mkdir(parents=True, exist_ok=True)
+            if execution_id is not None:
+                path = parent / f"run-{execution_id}"
+                path.mkdir()
+                return path
             return Path(tempfile.mkdtemp(prefix="run-", dir=parent))
         except OSError as exc:
             raise ConfigError("TP_RUNS_DIR", f"无法创建运行目录：{parent}") from exc

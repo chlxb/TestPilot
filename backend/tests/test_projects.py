@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+from app.repositories.database import SCHEMA_VERSION
 import subprocess
 from threading import Barrier
 
@@ -54,7 +55,7 @@ def test_project_full_api(project_app, monkeypatch):
     assert all((project / folder).is_dir() for folder in ("requirements", "cases", "tests", "pages"))
     assert json.loads((project / ".testpilot-project.json").read_text())["project_id"] == project_id
     with sqlite3.connect(settings.database_path) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
         assert connection.execute("SELECT code, state FROM projects").fetchone() == ("ifec", "ready")
     assert client.post("/api/projects", json=payload).status_code == 409
     assert client.post("/api/projects", json={**payload, "code": "ifec_next"}).status_code == 201

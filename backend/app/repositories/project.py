@@ -1,55 +1,17 @@
-from contextlib import contextmanager
 from datetime import datetime, timezone
-from pathlib import Path
 import sqlite3
 from uuid import uuid4
 
 from app.core.errors import ProjectError
+from app.repositories.database import Database
 from app.schemas.project import ProjectCreate, ProjectUpdate
-
-
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS projects (
-    id TEXT PRIMARY KEY NOT NULL,
-    code TEXT UNIQUE NOT NULL,
-    name TEXT NOT NULL,
-    description TEXT NOT NULL DEFAULT '',
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    state TEXT NOT NULL CHECK (state IN ('provisioning', 'ready')),
-    provisioning_root_key TEXT
-)
-"""
 
 
 def now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="microseconds")
 
 
-class ProjectRepository:
-    def __init__(self, database_path: Path):
-        self.database_path = database_path
-
-    @contextmanager
-    def connection(self):
-        self.database_path.parent.mkdir(parents=True, exist_ok=True)
-        connection = sqlite3.connect(self.database_path, timeout=10)
-        connection.row_factory = sqlite3.Row
-        try:
-            version = connection.execute("PRAGMA user_version").fetchone()[0]
-            if version != 1:
-                with connection:
-                    connection.execute("BEGIN IMMEDIATE")
-                    version = connection.execute("PRAGMA user_version").fetchone()[0]
-                    if version == 0:
-                        connection.execute(SCHEMA)
-                        connection.execute("PRAGMA user_version = 1")
-                    elif version != 1:
-                        raise sqlite3.DatabaseError("unsupported project database schema")
-            yield connection
-        finally:
-            connection.close()
-
+class ProjectRepository(Database):
     def list(self, query: str = "") -> list[sqlite3.Row]:
         with self.connection() as connection:
             return list(connection.execute(

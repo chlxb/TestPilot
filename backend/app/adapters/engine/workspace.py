@@ -32,11 +32,15 @@ class EngineAdapter:
         self.timeout = timeout
         self.python = root / (".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python")
 
-    def _call(self, args: list[str]) -> dict:
+    def environment(self):
         env = os.environ.copy()
         for key in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV"):
             env.pop(key, None)
         env["PYTHONIOENCODING"] = "utf-8"
+        return env
+
+    def _call(self, args: list[str]) -> dict:
+        env = self.environment()
         try:
             result = subprocess.run([str(self.python), "-m", "testpilot", *args], cwd=self.root, env=env,
                                     capture_output=True, encoding="utf-8", timeout=self.timeout)
@@ -75,6 +79,11 @@ class EngineAdapter:
             raise ProjectError(409, "asset_conflict", "项目目录或子目录存在冲突，请检查已有资产后重试", "code")
         raise ProjectError(503, "workspace_error", "引擎工作空间或项目目录初始化失败，请检查路径和权限后重试")
 
+    def checked_workspace(self) -> EngineWorkspace:
+        payload = self._call(["workspace", "check", "--json"])
+        self._require_ok(payload)
+        return self._workspace(payload)
+
     def workspace(self) -> EngineWorkspace:
         payload = self._call(["workspace", "check", "--json"])
         workspace = self._workspace(payload)
@@ -95,3 +104,17 @@ class EngineAdapter:
         if (payload.get("project_id"), payload.get("project"), payload.get("projects"), payload.get("asset_path")) != (
                 project_id, code, workspace.projects, code):
             raise ProjectError(503, "engine_protocol_error", "项目初始化结果与请求不一致")
+
+    def auth_status(self, code: str, configuration_id: str, workspace: EngineWorkspace | None = None) -> str:
+        args = ["auth", "status", code, "--configuration-id", configuration_id, "--json"]
+        if workspace:
+            args.extend(workspace.arguments())
+        payload = self._call(args)
+        self._require_ok(payload)
+        expected = (code, configuration_id, f"{code}/{configuration_id}/state.json")
+        if (payload.get("project"), payload.get("configuration_id"), payload.get("asset_path")) != expected:
+            raise ProjectError(503, "engine_protocol_error", "登录态查询结果与配置不一致")
+        status = payload.get("auth_state")
+        if status not in ("available", "missing", "invalid"):
+            raise ProjectError(503, "engine_protocol_error", "引擎返回了无效的登录态状态")
+        return status

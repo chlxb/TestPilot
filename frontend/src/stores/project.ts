@@ -25,10 +25,17 @@ export const useProject = defineStore('project', () => {
     } catch { /* Browser storage can be unavailable. */ }
   }
 
+  let canSwitch: (()=>boolean)|undefined
+  function guardSelection(check:()=>boolean) {
+    canSwitch=check
+    return ()=>{ if (canSwitch===check) canSwitch=undefined }
+  }
   function select(id: string | null) {
     if (id !== null && !readyProjects.value.some(p => p.id === id)) return
+    if (id !== selectedId.value && canSwitch && !canSwitch()) return false
     selectedId.value = id
     persist()
+    return true
   }
 
   async function load(api: ProjectApi) {
@@ -64,5 +71,5 @@ export const useProject = defineStore('project', () => {
     else projects.value[index] = project
   }
 
-  return { projects, selectedId, readyProjects, current, loading, error, loaded, load, restore, select, record }
+  return { guardSelection, projects, selectedId, readyProjects, current, loading, error, loaded, load, restore, select, record }
 })

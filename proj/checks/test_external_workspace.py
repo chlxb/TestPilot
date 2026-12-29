@@ -8,6 +8,7 @@ import shutil
 import tempfile
 import sys
 import xml.etree.ElementTree as ET
+from uuid import uuid4
 
 
 ENGINE = Path(__file__).resolve().parents[1]
@@ -66,6 +67,7 @@ def project_marker():
     return "external fixture"
 ''', encoding="utf-8")
     (project / "tests/test_external.py").write_text('''from playwright.sync_api import expect
+import os
 from projects.demo.pages.sample import HEADING
 
 
@@ -74,7 +76,8 @@ def test_search_s01(page, entry, project_marker, tmp_path):
     page.goto(entry)
     expect(page.get_by_role("heading")).to_have_text(HEADING)
     expect(page.locator("#result")).to_have_text("外部接口")
-    assert page.evaluate("document.cookie") == "testpilot=external"
+    expected = os.getenv("EXPECTED_COOKIE", "testpilot=external")
+    assert page.evaluate("document.cookie") == expected
     (tmp_path / "run-marker.txt").write_text("isolated", encoding="utf-8")
 
 
@@ -128,3 +131,28 @@ def test_failure(page, entry):
     observed = json.loads((generic / "explore.json").read_text(encoding="utf-8"))["pages"][0]
     assert "actions" not in observed
     assert not any("adapter" in item for item in observed["network"])
+
+    # Configurations share scripts while each loads a distinct cookie.
+    (project / "exploration.py").write_text(
+        'def observe(page, actions): actions.append({"cookie": page.evaluate("document.cookie")})',
+        encoding="utf-8")
+    a, b, missing = (str(uuid4()) for _ in range(3))
+    for identifier, value in ((a, "first"), (b, "second")):
+        target = state.parent / identifier / "state.json"
+        target.parent.mkdir()
+        data = json.loads(state.read_text(encoding="utf-8"))
+        data["cookies"][0]["value"] = value
+        target.write_text(json.dumps(data), encoding="utf-8")
+        status = json.loads(run("auth", "status", "demo", "--configuration-id", identifier, "--json"))
+        assert status["auth_state"] == "available"
+        assert status["asset_path"] == f"demo/{identifier}/state.json"
+        env["EXPECTED_COOKIE"] = f"testpilot={value}"
+        execute("acceptance", "-k", "search", "--configuration-id", identifier)
+        execute("regression", "-k", "search", "--configuration-id", identifier)
+        observed = json.loads((execute("explore", "--configuration-id", identifier) / "explore.json").read_text())["pages"][0]
+        assert observed["actions"][0]["cookie"] == f"testpilot={value}"
+    env["EXPECTED_COOKIE"] = ""
+    execute("regression", "-k", "search", "--configuration-id", a, "--no-auth")
+    before = set(reports.rglob("report.html"))
+    run("regression", "demo", "--configuration-id", missing, "--auth", "--url", "", expected=2)
+    assert set(reports.rglob("report.html")) == before

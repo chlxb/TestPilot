@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from .workspace import configuration_state
+
 
 @pytest.fixture(scope="session")
 def entry():
@@ -30,7 +32,34 @@ def entry():
 def browser_context_args(browser_context_args):
     local = os.getenv("TP_LOCAL_DIR")
     if local and os.getenv("TP_AUTH") == "1":
+        configuration_id = os.getenv("TP_CONFIGURATION_ID")
+        if configuration_id:
+            state, status = configuration_state(Path(local), os.environ["TP_PROJECT"], configuration_id)
+            if status != "available":
+                raise ValueError(f"配置登录态不可用：{status}")
+            return {**browser_context_args, "storage_state": str(state)}
         state = Path(local) / os.environ["TP_PROJECT"] / "state.json"
         if state.is_file():
             return {**browser_context_args, "storage_state": str(state)}
     return browser_context_args
+
+
+@pytest.fixture
+def observe_value(request):
+    """Record non-sensitive business inputs. Only compare explicitly supplied values."""
+    observations = []
+    request.node.tp_observations = observations
+
+    def observe(label, expected, actual):
+        import re
+        def safe(value):
+            text = str(value)[:240]
+            if re.search(r"(?i)token|cookie|password|secret|bearer|authorization|密码|登录态文件内容|://|[/\\].+[/\\]", text):
+                return "[已隐藏]"
+            return text
+
+        observations.append({"label": safe(label), "expected": safe(expected),
+                             "actual": safe(actual), "matched": actual == expected})
+        return actual == expected
+
+    return observe
