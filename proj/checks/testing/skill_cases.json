@@ -1,0 +1,18 @@
+[
+  {
+    "skill": "explore",
+    "input": "trial 仅探索",
+    "expected": [
+      "不自动提交缺陷",
+      "候选"
+    ]
+  },
+  {
+    "skill": "regression",
+    "input": "trial 已有登录脚本",
+    "expected": [
+      "直接执行",
+      "无需模型"
+    ]
+  }
+]

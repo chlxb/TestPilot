@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "purpose": "bug",
+  "project_id": "replace",
+  "table": "replace",
+  "base_digest": "replace",
+  "fields": [
+    {
+      "id": "fldText",
+      "type": 1,
+      "template": "{title}\n{steps}\n预期 {expected}\n实际 {actual}"
+    }
+  ]
+}

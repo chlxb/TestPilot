@@ -1,0 +1,10 @@
+[
+  {
+    "skill": "feishu-mapping",
+    "input": "trial 只准备映射",
+    "expected": [
+      "候选文件",
+      "禁止新增记录"
+    ]
+  }
+]

@@ -1,0 +1,1 @@
+复测时先用 bug show 确认原始关联，复用已审核的测试入口。取新报告相对路径、用例和证据，按 README 的 retest.json 示例运行 feishu bug retest <项目> --id <记录ID> --draft <文件>。展示旧状态、拟写状态和证据。获得本次状态变更授权后执行 feishu bug retest <项目> --confirm <复测预览UUID>，按回执报告结果。

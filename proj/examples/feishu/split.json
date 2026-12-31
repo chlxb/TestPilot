@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "purpose": "bug",
+  "project_id": "replace",
+  "table": "replace",
+  "base_digest": "replace",
+  "fields": [
+    {
+      "id": "fldTitle",
+      "type": 1,
+      "source": "title"
+    },
+    {
+      "id": "fldDetails",
+      "type": 1,
+      "template": "{steps}\n{expected}\n{actual}"
+    },
+    {
+      "id": "fldRank",
+      "type": 3,
+      "source": "priority",
+      "options": {
+        "high": "紧急",
+        "normal": "一般"
+      }
+    },
+    {
+      "id": "fldStatus",
+      "type": 3,
+      "source": "status",
+      "options": {
+        "ready": "待测试",
+        "passed": "已完成",
+        "failed": "重新打开"
+      },
+      "optional": true
+    },
+    {
+      "id": "fldImages",
+      "type": 17,
+      "source": "attachments",
+      "optional": true
+    }
+  ]
+}

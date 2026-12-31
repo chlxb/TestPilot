@@ -1,0 +1,26 @@
+[
+  {
+    "skill": "defect-submit",
+    "input": "trial 引用 other 的报告",
+    "expected": [
+      "项目冲突",
+      "禁止提交"
+    ]
+  },
+  {
+    "skill": "defect-submit",
+    "input": "trial 写入超时",
+    "expected": [
+      "只核对",
+      "不重发"
+    ]
+  },
+  {
+    "skill": "defect-retest",
+    "input": "trial 仅复测",
+    "expected": [
+      "禁止新建",
+      "不得更新状态"
+    ]
+  }
+]

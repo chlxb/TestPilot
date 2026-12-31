@@ -1,0 +1,18 @@
+[
+  {
+    "skill": "requirement",
+    "input": "trial 需求：空租户使用平台",
+    "expected": [
+      "用例文件",
+      "testpilot-acceptance"
+    ]
+  },
+  {
+    "skill": "acceptance",
+    "input": "trial 登录验收，提供文档与 URL",
+    "expected": [
+      "脚本",
+      "报告"
+    ]
+  }
+]

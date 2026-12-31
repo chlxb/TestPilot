@@ -114,6 +114,39 @@ $configuration = '00000000-0000-4000-8000-000000000001'
 
 工作空间未初始化时先执行 `workspace init`。引擎自检仅收集 `checks` 中的引擎测试，三种真实模式验证使用独立临时项目与本地测试站点。默认使用平台对应的浏览器，已有 Chrome 时可设置 `TP_VERIFY_CHANNEL=chrome` 执行自检；如需验证跨卷报告存储，可将 `TP_VERIFY_VOLUME` 设置为可写的第二挂载卷路径。
 
+## 飞书 Bug 表单条写入试验
+
+探针只依赖应用鉴权、目标表新增权限以及使用 Wiki 时的节点读取权限。正式业务另按操作核对字段读取、记录查询、附件上传和更新权限。应用接口权限与表内可编辑范围分别检查。探针不会加载正式业务映射。
+
+仅用于已初始化并带项目归属标记的项目。独立运行，不随验收、探索或回归触发。先确认应用已发布包含「新增记录」或「查看、评论、编辑和管理多维表格」的权限，且应用身份对目标文档、数据表及文本字段「Bug 描述」有写权限。启用高级权限时还需检查角色。无需查询已有记录。参见飞书[新增记录](https://open.feishu.cn/document/server-docs/docs/bitable-v1/app-table-record/create)。
+
+仅在本机创建 `proj/.env.feishu`（Git 忽略），使用轮换后的密钥。进程同名环境变量优先。不要把密钥写入命令行、普通测试配置或共享文件。项目配置前缀使用项目标识的大写形式。
+
+新项目使用 `TP_FEISHU_<项目>_APP_ID` 和 `TP_FEISHU_<项目>_APP_SECRET`，同一项目的多个表别名共用该应用。按项目填写 TABLE_NAME、TABLE_ID 和 APP_TOKEN 或 WIKI_URL。使用 probe 时还要设置同前缀的 PROBE_FIELD 指向实际文本列。业务字段映射按项目分别审核。只有 IFEC 兼容下方旧凭据键和原试验字段。若设置了任一项目凭据键，必须同时配置另一项。
+
+```dotenv
+TP_FEISHU_APP_ID=
+TP_FEISHU_APP_SECRET=
+TP_FEISHU_IFEC_TABLE_NAME=Bug 管理
+TP_FEISHU_IFEC_TABLE_ID=
+TP_FEISHU_IFEC_APP_TOKEN=
+TP_FEISHU_IFEC_WIKI_URL=
+```
+
+表 ID 取链接的 table 参数。优先填写经核实的 Base app_token，预览全程离线。不要填应用 ID、Wiki 节点或 view。若留空，则填含匹配 table 的完整飞书 Wiki 链接，预览与提交都要以应用身份[读取节点](https://open.feishu.cn/document/server-docs/docs/wiki-v2/space-node/get_node)，仅接受 bitable。无节点权限时可改填经核实的 Base 标识。表名是本地标签，预览不证明实际写权限。
+
+在 proj 下执行预览。
+
+```powershell
+$py = '.\.venv\Scripts\python.exe'
+& $py -m testpilot workspace check --json
+& $py -m testpilot feishu probe ifec
+```
+
+与表管理员核对表 ID、模拟文本、默认值、通知和自动化。获得明确授权后，执行预览输出的带 `--commit <试验UUID>` 命令。仅新增一条带编号的「Bug 描述」，其他字段沿用表内规则。成功后按 record_id 和编号核对原表，注意视图筛选。记录留给管理员处理。
+
+预览摘要和占用标记保存在有效 local 目录的 feishu-probes 下。同一编号在该工作空间内只允许一次写请求。非零退出时检查阶段、错误码和追踪号。超时、中断或缺少记录 ID 时结果未确认，先按编号核对原表，禁止清除标记或换编号盲目重发。离线检查使用 `& $py -m pytest checks/test_feishu_probe.py`。
+
 ## 平台探索执行协议
 
 可独立执行 `python -m testpilot explore sample --url <URL> --execution-id <UUID> --no-auth`。指定执行身份后 runs 下使用 `sample/explore/run-<UUID>/execution.json` 保存版本化执行清单，包含相对报告索引、阶段、退出码和 no_findings/findings/unavailable 结果。重复执行 ID 会被拒绝。报告命名及常规 CLI 的退出码保持原语义。
@@ -182,3 +215,67 @@ put 从标准输入接收至多 20 MiB 原始字节，同一项目和资产 ID �
 ### 场景封存和候选
 
 运行清单的 evidence 按序号关联 step-N.json，goal.json 和 summary.md 放在同一次报告目录。示例 `{"id":"validation","steps":"点击校验","expected":"需要填写","observed":"需要填写","evidence":[2],"outcome":"matched"}`。matched 或 mismatch 并且有业务依据和本次证据的场景生成 interaction，scenario_key 使用 goal.validation 等场景引用。单纯采样、待确认和未覆盖项只留在报告。有效项目 cases/explore 下的任务文件摘要随清单封存，平台据此核验后交给人工评审。
+
+## 飞书多维表格操作
+
+在 proj 运行 `.\.venv\Scripts\python.exe -m testpilot feishu schema ifec` 读取目标表字段。追加 `--tables` 只列数据表。两个命令分别需要读取字段和列出数据表权限，已知表 ID 可以跳过列表。writable 为 null 表示接口未说明写权限。结构读取不查询业务记录。
+
+按 ID 回查和条件查询需要相应记录读取权限，新增及更新分别需要新增、编辑权限和表内授权。截图上传需要素材上传权限及目标文档编辑权限，仅随确认的业务提交执行。单文件上限 20 MiB，逐文件保存回执，失败可能留下未关联素材。
+
+### 按报告整理 Bug
+
+用 `feishu schema ifec --alias default` 返回的项目 ID、表 ID 和 Base 摘要替换 examples/feishu 下模板的占位符，配置实际字段。保存至有效 projects/ifec/integrations/feishu/default.json。其他别名使用本地环境前缀 TP_FEISHU_TARGET_4_IFEC_QA_ 等，4 为项目标识长度，QA 为别名大写。用 `feishu mapping check ifec --alias default` 检查，审核后追加 `--approve <signature>`。选项需匹配唯一非空标签。类型 1、3、4、17 分别绑定文本、单选、多选和截图。
+
+以下命令在 proj 使用 `.\.venv\Scripts\python.exe -m testpilot` 前缀。草稿保存在本机。运行 `feishu bug draft ifec --draft draft.json` 核对来源，按实际报告替换示例。
+
+```json
+{"report":"explore/本次报告目录","case":"P02","source":"explore.json","title":"空提交时脚本异常","category":"business","steps":["打开新建","留空提交"],"basis":"P02 验收规则","expected":"显示提示且无脚本异常","actual":"页面脚本异常","evidence":["P02.png"],"attachments":[]}
+```
+
+验收例使用 report 为 acceptance/实际目录、source 为 results.xml、case 为唯一用例名。回归例使用 regression/实际目录、regression.json 和实际 case_id。环境错误填 category 为 environment。evidence 为本次报告内相对路径，attachments 只选其中核准外发的脱敏截图。
+
+### 提交与恢复
+
+依次执行 `feishu bug preview ifec --draft draft.json`，核对目标、字段内容、选定文件和表内通知后执行 `feishu bug submit ifec --confirm <预览 UUID>`。用 `feishu bug show ifec --id <预览 UUID、报告相对目录或记录 ID>` 查看回执。多表均加 --alias。草稿和证据仅在本地使用，只有映射后的字段及预览中列出的附件会外发。
+
+- verified 表示回查相符。pending 表示已有 ID，show 只重新读取，不能再次新增。
+- rejected 表示明确拒绝，修正后重新预览，用新编号提交并追加 --resume。文件清单及摘要相同可复用已保存的上传回执。
+- uploading 或 unknown 表示上传中断或写入未确认。停止发送，按目标、时间、描述查找远端记录，核对后人工关联。不得清空 local 下的回执或用新编号绕过。
+
+### 查询、关联与复测
+
+以下命令在 proj 运行，使用正式映射。link --draft 按同表标题包含关系列出候选 ID，checked=false 表示查询失败，不能据此认定不存在重复。核对业务模块、场景及原始记录后，明确选择 link 或 submit。关联只写本机回执。
+
+```powershell
+$py = '.\.venv\Scripts\python.exe'
+& $py -m testpilot feishu bug link ifec --draft draft.json
+& $py -m testpilot feishu bug link ifec --id <记录ID> --confirm <本次预览UUID>
+& $py -m testpilot feishu bug show ifec --id <记录ID>
+& $py -m testpilot regression ifec -k <已审核用例>
+& $py -m testpilot feishu bug retest ifec --id <记录ID> --draft retest.json
+& $py -m testpilot feishu bug retest ifec --confirm <复测预览UUID>
+```
+
+用新报告中的实际引用准备 retest.json。origin 来自 show 的 finding。若使用普通回归生成的 results.xml，case 填唯一 testcase 名称。
+
+```json
+{"origin":"原始发现ID","report":"regression/实际新目录","source":"regression.json","case":"实际用例ID","category":"business","evidence":["results.xml"]}
+```
+
+状态字段配置为 3，使用 source=status，optional=true。ready 表示待测试，passed 和 failed 分别代表通过与仍复现对应的目标值。用户核对独立报告的复测依据并确认预览后才可执行最后一条命令。回写只改状态列，复读与写入之间仍有并发窗口。unknown、pending 或冲突时须核对飞书原表及本机 local/feishu-bugs 下的 .update 回执。
+
+## 模块入口
+
+在 proj 运行 `.venv/Scripts/python.exe -m testpilot workspace check --json` 查看路径。cli/main.py 分派命令，cli/arguments.py 管理公共参数。core/config.py 以 proj 为引擎根解析配置，core/workspace.py 管理工作空间。原 config 和 workspace 导入继续有效。
+
+需求文本和 Markdown 可通过 requirements.Requirement.load 载入，AcceptanceCase 记录操作与预期。testing/runner.py 统一调度验收、精确回归和探索。testing/exploration 校验会话动作并生成候选，testing/regression 维护检查目录与清单。reporting 负责报告命名，旧脚本仍可导入 testpilot.fixtures。
+
+### 新项目离线准备
+
+在临时项目目录下创建 integrations/feishu，将 examples/feishu/compact.json 复制为 default.json。只替换项目 UUID、表 ID、Base 摘要和实际字段规则。通过 feishu schema 获取真实结构后再核对，未确认前只保留草稿。应用凭据只写入本模块本地 .env.feishu，使用项目专属前缀。示例不含人员标识，人员列不得从其他项目复制。草稿可附 project_id 和 project 供交叉检查。
+
+### 原生 Skill 与平台升级
+
+从 proj 中选择 testpilot-requirement 设计用例，testpilot-acceptance 执行验收，testpilot-explore 探索，testpilot-regression 回归。需要缺陷管理时单独选择 testpilot-feishu-mapping、testpilot-defect-submit 或 testpilot-defect-retest。组合请求传递同一项目、配置、报告位置和授权范围，提交与更新各自需要明确授权。
+
+发布前排空探索会话，备份引擎和后端同版本副本。配套部署后核对 ENGINE_ROOT 下 testpilot-explore/references 的 common.md 和 platform.md，再做临时会话验证。回退时同时恢复两个副本，保留工作空间与回执，不重放写入。
