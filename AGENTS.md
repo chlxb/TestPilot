@@ -49,3 +49,5 @@ Plugins：无
 Tools：Shell、Git
 
 OpenSpec：需求探索、方案设计
+
+平台服务通过 backend/app/adapters/engine 调用独立引擎 CLI。业务类型归所属模块，跨进程只传协议数据和资产引用。

@@ -161,3 +161,9 @@ TP_REAL_SKILL=1 .venv/bin/python -m pytest tests/test_goal.py -q -s -k 'real_' -
 任务状态和业务结论独立。GET /api/projects/{项目}/test-reports/{任务} 返回 goal.steps、goal.scenarios、goal.counts。matched、mismatch、pending、blocked、uncovered 依次表示符合预期、不符合预期、预期待确认、执行受阻与未覆盖。证据示例为 `{"evidence":[2],"observed":"需要填写","source":"user","outcome":"matched"}`。按本次报告 seq 查找已脱敏的引擎步骤。partial 表示缺少完整证据，禁止据此声明目标全部符合。
 
 已完成的目标任务按摘要验真后进入用例同步。sources 下的 task_id 对应来源报告，original.scenario_key 的 goal. 前缀后是本次场景 ID。重复读取沿用原登记与人工评审。运行检查使用 `uv run python -m pytest -q tests/test_goal.py tests/test_cases.py tests/test_tasks.py`。
+
+### 探索决策接口
+
+TaskWorker 的 provider_factory 接收引擎目录并创建一个会话。默认实现为 Codex。decisions.py 定义状态、登录检查、开始、轮询、关闭接口。每次开始只接收任务 ID、经过筛选的观察和进程登记回调。轮询返回 None 表示仍在等待，有结果时返回非空动作列表。Disconnected 只允许在未收到动作时重连一次。TurnError 表示该轮决策失败，外部诊断码由适配器保留。引擎继续验证动作。
+
+exploration.py 负责加载指令、组装请求和核对回执，codex.py 负责受限进程和厂商错误。替换测试提供方可参考 tests/test_goal.py 的 TestExplorer 与 Decisions，无需改动引擎协议或 Skill。升级时配套更新 proj 下的探索资源，先排空会话。

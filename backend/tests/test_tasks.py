@@ -162,7 +162,8 @@ def test_recovery_process_identity(monkeypatch):
     monkeypatch.setattr(process, "PLATFORM", "posix")
     identity = json.dumps({"pid":123,"group":123,"platform":"posix","start":"old"})
     monkeypatch.setattr(process, "posix_identity", lambda _: {"start":"new","group":123,"command":"other"})
-    monkeypatch.setattr(process.os, "killpg", lambda *args: killed.append(args))
+    monkeypatch.setattr(process.signal, "SIGKILL", 9, raising=False)
+    monkeypatch.setattr(process.os, "killpg", lambda *args: killed.append(args), raising=False)
     assert process.recover_stopped(identity, "task")
     assert not killed
     monkeypatch.setattr(process, "posix_identity", lambda _: {"start":"old","group":123,"command":"--execution-id task"})

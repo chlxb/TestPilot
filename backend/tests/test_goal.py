@@ -355,7 +355,7 @@ def interact(isolated, headed=False, label="校验", **options):
     plan = dict(title="检查"+label,id="validation",target=0,precondition="本机模拟页面",
                 steps="点击"+label,source="user",expected=expected)
     item = dict(plan,evidence=[2],observed=expected,reason="显示预期文字",outcome="matched")
-    with mock.patch("app.services.task_worker.Explorer",TestExplorer):
+    with mock.patch.object(worker, "provider_factory", TestExplorer):
         worker.start()
         wait_until(lambda:repo.get(pid,tid)["state"] in ("completed","failed","interrupted"))
     final = repo.get(pid,tid)
@@ -432,7 +432,7 @@ def test_skill_boundaries(records,source,outcome,reason):
 def test_stopped_and_restarted(isolated, request):
     repo,pid,cfg,worker,_,_ = isolated
     from unittest.mock import patch
-    stub = patch("app.services.task_worker.Explorer")
+    stub = patch.object(worker, "provider_factory")
     fake = stub.start().return_value
     request.addfinalizer(stub.stop)
     fake.active = True
@@ -755,7 +755,8 @@ def test_long_session_and_recovery(isolated, monkeypatch):
             if not hasattr(self,"disconnected_once"):
                 self.disconnected_once = True
                 self.active = True
-                raise ProjectError(503,"codex_network","模拟未收到决策")
+                from app.adapters.engine.decisions import Disconnected
+                raise Disconnected(503,"fake_network","模拟未收到决策")
             event=next(decisions)
             if event["op"] in ("plan","judge"):
                 return [event,next(decisions)]
@@ -764,7 +765,7 @@ def test_long_session_and_recovery(isolated, monkeypatch):
         def close(self):
             self.active = None
 
-    monkeypatch.setattr("app.services.task_worker.Explorer",Decisions)
+    monkeypatch.setattr(worker, "provider_factory", Decisions)
     row,_=repo.submit(pid,task(cfg,objective="刷新后仍显示工作台"))
     worker.start()
     key=row["id"]

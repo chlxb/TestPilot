@@ -7,7 +7,7 @@ import threading
 import time
 from datetime import datetime, timezone
 
-from app.adapters.engine.codex import Explorer
+from app.adapters.engine.decisions import Disconnected, ProviderFactory, TurnError, default_provider
 from app.adapters.engine.execution import ExecutionAdapter, observation, workspace_keys, run_path
 from app.adapters.engine.process import recover_stopped
 from app.core.errors import ProjectError
@@ -18,7 +18,8 @@ logger = logging.getLogger(__name__)
 
 
 class TaskWorker:
-    def __init__(self, repository, engine, timeout):
+    def __init__(self, repository, engine, timeout, *, provider_factory: ProviderFactory = default_provider):
+        self.provider_factory = provider_factory
         self.repository = repository
         self.adapter = ExecutionAdapter(engine)
         self.timeout = timeout
@@ -113,7 +114,7 @@ class TaskWorker:
                 task = self.repository.details(task)
                 deadline = time.monotonic() + self.timeout
                 task["goal_step"] = 0
-                explorer = Explorer(self.adapter.engine.root)
+                explorer = self.provider_factory(self.adapter.engine.root)
                 explorer.check_login()
                 task["session_key"] = secrets.token_hex(32)
                 goal.bind(self.repository, task["project_id"], task["id"], task["goal"]["version"], task["session_key"])
@@ -156,8 +157,7 @@ class TaskWorker:
                     self.advance(task, process, workspace, explorer)
                 time.sleep(.1)
         except ProjectError as error:
-            turn_errors = {"codex_failed", "codex_network", "codex_auth", "codex_rate", "skill_protocol"}
-            if error.detail["code"] == "goal_lost" or (task.get("history") and error.detail["code"] in turn_errors):
+            if error.detail["code"] == "goal_lost" or (task.get("history") and isinstance(error, TurnError)):
                 state = "interrupted"
             code, message = error.detail["code"], error.detail["message"]
             if time.monotonic() >= deadline:
@@ -237,7 +237,7 @@ class TaskWorker:
             def record(identity):
                 return self.repository.record_execution(task, json.dumps(dict(process.identity,agent=identity)),
                                                         workspace_keys(workspace), run_path(task))
-            explorer.start(task, context, record)
+            explorer.start({"id": task["id"]}, context, record)
             return
         if not task.get("decisions"):
             try:
@@ -245,16 +245,18 @@ class TaskWorker:
             except ProjectError as error:
                 # Retry only a decision that produced no event. A browser
                 # action with an uncertain response must never be repeated.
-                if error.detail["code"] != "codex_network" or task.get("reconnecting"):
+                if not isinstance(error, Disconnected) or task.get("reconnecting"):
                     raise
                 explorer.close()
                 task["reconnecting"] = True
-                self.repository.diagnostic(task, "reconnecting", "Codex 连接中断，正在重新连接")
+                self.repository.diagnostic(task, "reconnecting", "决策服务连接中断，正在重新连接")
                 return
             if result is None:
                 return
             if task.pop("reconnecting", False):
                 self.repository.diagnostic(task, None, None)
+            if not isinstance(result, list) or not result or not all(isinstance(c, dict) for c in result):
+                raise TurnError(503, "skill_protocol", "探索决策格式无效")
             task["decisions"] = result
         command = task["decisions"].pop(0)
         seq = goal.progress(*auth)["next_seq"]
